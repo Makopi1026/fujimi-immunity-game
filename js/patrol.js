@@ -119,7 +119,7 @@
       + '<div class="chart-card pop-in">'
       + '<div class="quiz-header">'
       + '<div>'
-      + '<div style="font-size:12px;font-weight:900;color:var(--sky-dark);">🕹 知識連動アクション v3（60秒 ／ 超耐久中ボス＆撃破不能ラスボス Ω！）</div>'
+      + '<div style="font-size:12px;font-weight:900;color:var(--sky-dark);">🕹 知識連動アクション（60秒 ／ 超耐久中ボス＆撃破不能ラスボス Ω！）</div>'
       + '<div style="font-size:18px;font-weight:900;color:var(--ink);">🦠 血管パトロール防衛戦</div>'
       + '</div>'
       + '<button class="btn btn-cream btn-sm" onclick="goLobby()">ロビーへ戻る</button>'
@@ -1868,7 +1868,7 @@
     if (window.FujimiApp && window.FujimiApp.logActivity) {
       window.FujimiApp.logActivity({
         cat: 'patrol',
-        title: '🦠 血管パトロール防衛戦 v3',
+        title: '🦠 血管パトロール防衛戦',
         detail: finalScore + ' pt（撃退' + kills + '体・Ω与ダメ' + omegaDmg + '・Lv.' + reachedLv + '）',
         rank: patrolRank,
         coins: coinGain

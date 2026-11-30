@@ -402,7 +402,7 @@
       + '<div class="arcade-card arcade-patrol">'
       + '<div>'
       + '<span class="arcade-badge" style="color:var(--sky-dark);">🕹 縦長STG＆絶対ラスボスΩ</span>'
-      + '<h3>🦠 血管パトロール防衛戦 v3</h3>'
+      + '<h3>🦠 血管パトロール防衛戦</h3>'
       + '<p>超耐久中ボス<strong>「耐性要塞菌」「変異ハイドラ」</strong>を突破し、絶対倒せない<strong>ラスボスΩ (HP ∞)</strong>へ限界ダメージを刻め！<br><strong>自己ベスト：' + (state.patrolBestScore || 0) + ' pt</strong></p>'
       + '</div>'
       + '<button class="btn btn-sky" onclick="FujimiApp.enterPatrol()">パトロール出動！</button>'
