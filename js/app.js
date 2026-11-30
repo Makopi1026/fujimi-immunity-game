@@ -367,6 +367,7 @@
       + '<p class="hero-sub">陽だまりの病院ロビーから出動！病原体バトル・体験型血液ラボ・血管パトロール・細胞図鑑で免疫を完全制覇しよう！</p>'
       + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">'
       + '<button id="lobbyBgmPill" class="bgm-pill" onclick="toggleBgm(event)">▶ タップしてBGMを再生 ♪</button>'
+      + '<button class="bgm-pill op-replay-pill" onclick="openOpeningMovie(true)" title="オープニングムービー（20秒）を再生">🎬 OPムービー</button>'
       + partnerBannerHtml
       + '</div>'
       + '<div class="speech-bubble">'
@@ -932,6 +933,204 @@
     if (modal) modal.classList.remove('open');
   }
 
+  // ==================== Opening Movie Overlay ====================
+  let openingActive = false;
+  let openingResumeBgm = false;
+  let openingUserInteracted = false;
+  let openingKeyHandler = null;
+
+  function formatVideoSec(sec) {
+    if (!isFinite(sec) || sec < 0) return '0:00';
+    const s = Math.floor(sec);
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return m + ':' + (r < 10 ? '0' + r : String(r));
+  }
+
+  function updateOpeningSoundUI(video) {
+    const prompt = document.getElementById('openingSoundPrompt');
+    const muteBtn = document.getElementById('openingMuteBtn');
+    if (!video) return;
+    const isMuted = !!video.muted;
+    if (prompt) {
+      if (isMuted) prompt.classList.remove('hidden');
+      else prompt.classList.add('hidden');
+    }
+    if (muteBtn) {
+      muteBtn.textContent = isMuted ? '🔇 音声OFF（タップでON）' : '🔊 音声ON';
+    }
+  }
+
+  function openOpeningMovie(startUnmuted) {
+    const existing = document.getElementById('openingMovieOverlay');
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+    if (openingKeyHandler) {
+      window.removeEventListener('keydown', openingKeyHandler);
+      openingKeyHandler = null;
+    }
+
+    openingActive = true;
+    openingUserInteracted = !!startUnmuted;
+    openingResumeBgm = !!startUnmuted;
+    if (startUnmuted && window.FujimiAudio) {
+      window.FujimiAudio.stopBgm();
+    }
+
+    const ov = document.createElement('div');
+    ov.id = 'openingMovieOverlay';
+    ov.className = 'opening-overlay';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-modal', 'true');
+    ov.setAttribute('aria-label', 'オープニングムービー');
+    ov.innerHTML = ''
+      + '<div class="opening-shell">'
+      + '<div class="opening-header">🏥 富士見高校附属病院 臨床・看護実習 〜 OPENING MOVIE 〜</div>'
+      + '<div class="opening-stage" id="openingStage">'
+      + '<video id="openingVideo" class="opening-video" src="assets/video/opening.mp4" playsinline webkit-playsinline autoplay ' + (startUnmuted ? '' : 'muted ') + 'preload="auto"></video>'
+      + '<button type="button" id="openingSoundPrompt" class="opening-sound-prompt' + (startUnmuted ? ' hidden' : '') + '">🔊 タップして音声ON</button>'
+      + '<div class="opening-progress-track"><div id="openingProgressBar" class="opening-progress-bar"></div></div>'
+      + '</div>'
+      + '<div class="opening-controls">'
+      + '<div class="opening-controls-left">'
+      + '<button type="button" class="btn btn-cream btn-sm" id="openingMuteBtn">' + (startUnmuted ? '🔊 音声ON' : '🔇 音声OFF（タップでON）') + '</button>'
+      + '<button type="button" class="btn btn-cream btn-sm" id="openingRestartBtn">↺ 最初から</button>'
+      + '<span class="opening-time" id="openingTimeLabel">0:00 / 0:20</span>'
+      + '</div>'
+      + '<button type="button" class="btn btn-coral btn-sm" id="openingSkipBtn">⏭ スキップして実習を始める →</button>'
+      + '</div>'
+      + '</div>';
+
+    document.body.appendChild(ov);
+
+    const video = document.getElementById('openingVideo');
+    const stage = document.getElementById('openingStage');
+    const promptBtn = document.getElementById('openingSoundPrompt');
+    const muteBtn = document.getElementById('openingMuteBtn');
+    const restartBtn = document.getElementById('openingRestartBtn');
+    const skipBtn = document.getElementById('openingSkipBtn');
+    const progressBar = document.getElementById('openingProgressBar');
+    const timeLabel = document.getElementById('openingTimeLabel');
+
+    if (!video) {
+      closeOpeningMovie(false);
+      return;
+    }
+
+    video.muted = !startUnmuted;
+    video.volume = 0.85;
+
+    const enableSound = function () {
+      openingUserInteracted = true;
+      video.muted = false;
+      video.volume = 0.85;
+      if (video.paused) {
+        video.play().catch(function () {});
+      }
+      updateOpeningSoundUI(video);
+    };
+
+    const toggleMute = function () {
+      openingUserInteracted = true;
+      video.muted = !video.muted;
+      if (!video.muted) video.volume = 0.85;
+      if (video.paused) video.play().catch(function () {});
+      updateOpeningSoundUI(video);
+    };
+
+    if (promptBtn) {
+      promptBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        enableSound();
+      });
+    }
+    if (stage) {
+      stage.addEventListener('click', function () {
+        if (video.muted) {
+          enableSound();
+        } else if (video.paused) {
+          video.play().catch(function () {});
+        }
+      });
+    }
+    if (muteBtn) muteBtn.addEventListener('click', toggleMute);
+    if (restartBtn) {
+      restartBtn.addEventListener('click', function () {
+        openingUserInteracted = true;
+        try { video.currentTime = 0; } catch (e) {}
+        video.muted = false;
+        video.volume = 0.85;
+        video.play().catch(function () {});
+        updateOpeningSoundUI(video);
+      });
+    }
+    if (skipBtn) {
+      skipBtn.addEventListener('click', function () {
+        closeOpeningMovie(true);
+      });
+    }
+
+    video.addEventListener('timeupdate', function () {
+      const dur = (isFinite(video.duration) && video.duration > 0) ? video.duration : 20;
+      const pct = Math.max(0, Math.min(100, (video.currentTime / dur) * 100));
+      if (progressBar) progressBar.style.width = pct.toFixed(1) + '%';
+      if (timeLabel) timeLabel.textContent = formatVideoSec(video.currentTime) + ' / ' + formatVideoSec(dur);
+    });
+
+    video.addEventListener('ended', function () {
+      closeOpeningMovie(false);
+    });
+
+    video.addEventListener('error', function () {
+      closeOpeningMovie(false);
+    });
+
+    openingKeyHandler = function (e) {
+      if (e.key === 'Escape') closeOpeningMovie(true);
+    };
+    window.addEventListener('keydown', openingKeyHandler);
+
+    const playPromise = video.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(function () {
+        // Fallback to muted autoplay if browser blocks unmuted playback
+        video.muted = true;
+        updateOpeningSoundUI(video);
+        video.play().catch(function () {});
+      });
+    }
+    updateOpeningSoundUI(video);
+  }
+
+  function closeOpeningMovie(fromUserGesture) {
+    if (!openingActive) return;
+    openingActive = false;
+    if (openingKeyHandler) {
+      window.removeEventListener('keydown', openingKeyHandler);
+      openingKeyHandler = null;
+    }
+
+    const ov = document.getElementById('openingMovieOverlay');
+    const video = document.getElementById('openingVideo');
+    if (video) {
+      try { video.pause(); } catch (e) {}
+    }
+
+    const shouldStartBgm = fromUserGesture || openingResumeBgm || openingUserInteracted;
+    openingResumeBgm = false;
+
+    if (ov) {
+      ov.classList.add('is-closing');
+      setTimeout(function () {
+        if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+      }, 420);
+    }
+
+    if (shouldStartBgm && window.FujimiAudio) {
+      window.FujimiAudio.unlockOnFirstGesture();
+      window.FujimiAudio.playSceneBgm('lobby');
+    }
+  }
+
   // Bootstrapping
   let initialized = false;
   function initApp() {
@@ -953,8 +1152,10 @@
 
       loadState();
       renderLobby();
+      openOpeningMovie(false);
 
       const unlock = function () {
+        if (openingActive) return;
         if (window.FujimiAudio) window.FujimiAudio.unlockOnFirstGesture();
       };
       document.addEventListener('pointerdown', unlock, { passive: true });
@@ -998,6 +1199,8 @@
   window.confirmResetProgress = confirmResetProgress;
   window.doResetProgress = doResetProgress;
   window.closeCustomModal = closeCustomModal;
+  window.openOpeningMovie = openOpeningMovie;
+  window.closeOpeningMovie = closeOpeningMovie;
   window.openGachaModal = function () { if (window.FujimiGacha) window.FujimiGacha.open(); };
 
   window.addEventListener('DOMContentLoaded', initApp);

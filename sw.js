@@ -4,7 +4,7 @@
 // - Network-first for HTML/CSS/JS so teacher updates propagate immediately
 // - Safe with Safari MP3 Range (206) requests (never passes 206 to cache.put)
 // ============================================================================
-const CACHE_NAME = 'fujimi-hospital-v1-20261129';
+const CACHE_NAME = 'fujimi-hospital-v2-20261130';
 
 const CORE_ASSETS = [
   './',
@@ -23,6 +23,7 @@ const CORE_ASSETS = [
   './js/dojo.js',
   './js/clinic.js',
   './js/app.js',
+  './assets/video/opening.mp4',
   './assets/images/bg_clinic.jpg',
   './assets/images/hero_lobby.jpg',
   './assets/images/fujijika_normal.jpg',
