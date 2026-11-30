@@ -1,0 +1,20 @@
+{
+  "name": "富士見高校附属病院 臨床・看護実習 〜免疫マスターへの道〜",
+  "short_name": "富士見病院実習",
+  "description": "高校生物基礎「免疫」を病原体バトル・体験型血液ラボ・血管パトロール・本番臨床実習・免疫カード道場・細胞＆医療装備ガチャで楽しく完全マスター！",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#fcf7ee",
+  "theme_color": "#fcf7ee",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "assets/images/fujijika_normal.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
