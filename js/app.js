@@ -14,6 +14,7 @@
     deptBest: {},
     deptStats: {}, // { [deptId]: { answered, correct } }
     wrongIds: [],
+    pinnedReviewIds: [],
     totalAnswered: 0,
     totalCorrect: 0,
     examBest: null,
@@ -29,6 +30,8 @@
     erBestCombo: 0,
     patrolBestScore: 0,
     labBestScore: 0,
+    kawaraBest: 0,
+    kawaraAllClear: false,
     clinicBest: {},    // { [caseId]: { rank, score } }
     history: [],       // [{ at, cat, title, detail, rank, coins }] (最新100件)
     studyDays: [],     // ['YYYY-MM-DD', ...]
@@ -47,6 +50,7 @@
   // Safely clean up orphaned IDs if questions/gears/cards are ever updated or removed in future revisions
   function sanitizeState() {
     if (!Array.isArray(state.wrongIds)) state.wrongIds = [];
+    if (!Array.isArray(state.pinnedReviewIds)) state.pinnedReviewIds = [];
     if (!state.deptBest || typeof state.deptBest !== 'object') state.deptBest = {};
     if (!state.deptStats || typeof state.deptStats !== 'object') state.deptStats = {};
     if (!state.cards || typeof state.cards !== 'object') state.cards = {};
@@ -60,6 +64,8 @@
     if (!Array.isArray(state.studyDays)) state.studyDays = [];
     if (!state.playCounts || typeof state.playCounts !== 'object') state.playCounts = {};
     if (!state.clinicBest || typeof state.clinicBest !== 'object') state.clinicBest = {};
+    if (typeof state.kawaraBest !== 'number' || isNaN(state.kawaraBest) || state.kawaraBest < 0) state.kawaraBest = 0;
+    state.kawaraAllClear = !!state.kawaraAllClear;
     if (typeof state.internClass !== 'string') state.internClass = '';
     if (typeof state.coins !== 'number' || isNaN(state.coins) || state.coins < 0) state.coins = 200;
     state.schemaVersion = 3;
@@ -70,6 +76,9 @@
     (window.EXCEL_CARDS || []).forEach(function (c) { validQIds[c.id] = true; });
     state.wrongIds = state.wrongIds.filter(function (id, idx, arr) {
       return !!validQIds[id] && arr.indexOf(id) === idx;
+    });
+    state.pinnedReviewIds = state.pinnedReviewIds.filter(function (id, idx, arr) {
+      return !!validQIds[id] && state.wrongIds.indexOf(id) !== -1 && arr.indexOf(id) === idx;
     });
 
     // Validate partnerId & equipped gear IDs safely
@@ -166,6 +175,64 @@
   function addCoins(n) {
     state.coins = (state.coins || 0) + n;
     saveState();
+  }
+
+  function isInReview(qId) {
+    return Array.isArray(state.wrongIds) && state.wrongIds.indexOf(qId) !== -1;
+  }
+
+  function isReviewPinned(qId) {
+    return Array.isArray(state.pinnedReviewIds) && state.pinnedReviewIds.indexOf(qId) !== -1;
+  }
+
+  function addAndPinReview(qId) {
+    if (!qId) return;
+    if (!Array.isArray(state.wrongIds)) state.wrongIds = [];
+    if (!Array.isArray(state.pinnedReviewIds)) state.pinnedReviewIds = [];
+    if (state.wrongIds.indexOf(qId) === -1) state.wrongIds.push(qId);
+    if (state.pinnedReviewIds.indexOf(qId) === -1) state.pinnedReviewIds.push(qId);
+    saveState();
+    if (window.playTone) window.playTone('tap');
+  }
+
+  function unpinReview(qId) {
+    if (!qId || !Array.isArray(state.pinnedReviewIds)) return;
+    state.pinnedReviewIds = state.pinnedReviewIds.filter(function (id) { return id !== qId; });
+    saveState();
+    if (window.playTone) window.playTone('tap');
+  }
+
+  function removeFromReview(qId) {
+    if (!qId) return;
+    if (Array.isArray(state.wrongIds)) {
+      state.wrongIds = state.wrongIds.filter(function (id) { return id !== qId; });
+    }
+    if (Array.isArray(state.pinnedReviewIds)) {
+      state.pinnedReviewIds = state.pinnedReviewIds.filter(function (id) { return id !== qId; });
+    }
+    saveState();
+    if (window.playTone) window.playTone('ok');
+  }
+
+  function applyReviewOutcome(qId, isCorrect, canAutoAdd) {
+    if (!qId) return { wasInReview: false, autoRemoved: false, keptByPin: false };
+    if (!Array.isArray(state.wrongIds)) state.wrongIds = [];
+    if (!Array.isArray(state.pinnedReviewIds)) state.pinnedReviewIds = [];
+    const wasInReview = state.wrongIds.indexOf(qId) !== -1;
+    const pinned = state.pinnedReviewIds.indexOf(qId) !== -1;
+    let autoRemoved = false;
+    let keptByPin = false;
+    if (isCorrect) {
+      if (pinned) {
+        keptByPin = true;
+      } else if (wasInReview) {
+        state.wrongIds = state.wrongIds.filter(function (id) { return id !== qId; });
+        autoRemoved = true;
+      }
+    } else if (canAutoAdd && !wasInReview) {
+      state.wrongIds.push(qId);
+    }
+    return { wasInReview: wasInReview, autoRemoved: autoRemoved, keptByPin: keptByPin };
   }
 
   function recordDeptStat(deptId, isCorrect) {
@@ -284,6 +351,7 @@
     if (window.FujimiBattle) window.FujimiBattle.cleanup();
     if (window.FujimiPatrol) window.FujimiPatrol.stop();
     if (window.FujimiClinic) window.FujimiClinic.cleanup();
+    if (window.FujimiDojo && window.FujimiDojo.cleanup) window.FujimiDojo.cleanup();
     currentView = 'lobby';
     renderLobby();
     if (window.FujimiAudio) window.FujimiAudio.playSceneBgm('lobby');
@@ -431,16 +499,25 @@
 
       + '<div class="arcade-card arcade-dojo">'
       + '<div>'
-      + '<span class="arcade-badge" style="color:var(--mint-dark);">📚 全' + excelCount + '問収録</span>'
+      + '<span class="arcade-badge" style="color:var(--mint-dark);">📚 全' + excelCount + '問 ＋ 🥋瓦割り</span>'
       + '<h3>🃏 免疫カード道場</h3>'
-      + '<p>Essential基礎・Master全範囲・入試レベル・○×特訓・記述フラッシュカードまで完全対応！</p>'
+      + '<p>基礎4択・○×・記述に加え、全範囲ランダム連続コンボ<strong>「🥋 瓦割り」</strong>で段位・称号を目指せ！'
+      + (function () {
+        if (!window.FujimiDojo || !window.FujimiDojo.getKawaraRank) return '';
+        const kr = window.FujimiDojo.getKawaraRank(state.kawaraBest || 0, !!state.kawaraAllClear);
+        return '<br><strong>🥋 瓦割り最高：' + (state.kawaraBest || 0) + '枚（' + esc(kr.label) + '）</strong>';
+      })()
+      + '</p>'
       + '</div>'
-      + '<button class="btn btn-mint" onclick="FujimiDojo.openMenu()">カード道場をひらく</button>'
+      + '<div style="display:flex;gap:6px;">'
+      + '<button class="btn btn-mint btn-sm" style="flex:1;" onclick="FujimiDojo.openMenu()">道場メニュー</button>'
+      + '<button class="btn btn-amber btn-sm" style="flex:1;" onclick="FujimiDojo.start(\'kawara\')">🥋 瓦割り</button>'
+      + '</div>'
       + '</div>'
       + '</section>'
 
       + '<div class="section-head">'
-      + '<h2 class="section-title">⚔️ 診療科ボスバトル実習（各科12問・緊急蘇生＆パートナー対応）</h2>'
+      + '<h2 class="section-title">⚔️ 診療科ボスバトル実習（全6科・緊急蘇生＆パートナー対応）</h2>'
       + '</div>'
       + '<section class="dept-grid">' + deptCardsHtml + '</section>'
 
@@ -476,7 +553,9 @@
       + '</div>'
       + '<section class="special-grid">'
       + '<div class="special-card">'
-      + '<div><h3>🩹 要再診カルテ（弱点復習）</h3><p>' + (reviewCount > 0 ? ('間違えた ' + reviewCount + ' 問を集中的に再診します。正解するとカルテから完治します！') : '現在、要再診の問題はありません。素晴らしい調子です！') + '</p></div>'
+      + '<div><h3>🩹 要再診カルテ（弱点復習）</h3><p>' + (reviewCount > 0
+        ? ('登録中の ' + reviewCount + ' 問' + (state.pinnedReviewIds && state.pinnedReviewIds.length > 0 ? ('（うち🔒固定 ' + state.pinnedReviewIds.length + '問）') : '') + 'を集中的に再診します。正解で完治（🔒固定した問題は正解してもそのまま残せます）！')
+        : '現在、要再診の問題はありません。気になる問題は正解後でもカルテに追加できます！') + '</p></div>'
       + '<button class="btn btn-coral" onclick="FujimiApp.enterReview()" ' + (reviewCount === 0 ? 'disabled' : '') + '>再診をはじめる（' + reviewCount + '問）</button>'
       + '</div>'
       + '<div class="special-card">'
@@ -502,6 +581,7 @@
     if (window.FujimiBattle) window.FujimiBattle.cleanup();
     if (window.FujimiPatrol) window.FujimiPatrol.stop();
     if (window.FujimiClinic) window.FujimiClinic.cleanup();
+    if (window.FujimiDojo && window.FujimiDojo.cleanup) window.FujimiDojo.cleanup();
   }
   function enterDept(id) { stopOtherModes(); currentView = 'battle'; window.FujimiBattle.startDepartment(id); }
   function enterReview() { stopOtherModes(); currentView = 'battle'; window.FujimiBattle.startReview(); }
@@ -606,8 +686,12 @@
       ? (state.examBest.score + '/' + state.examBest.total + ' (' + state.examBest.rank + ')')
       : '未受験';
 
+    const kawaraLogRank = (window.FujimiDojo && window.FujimiDojo.getKawaraRank)
+      ? window.FujimiDojo.getKawaraRank(state.kawaraBest || 0, !!state.kawaraAllClear)
+      : { label: '未認定' };
     const modeBadgesHtml = ''
       + '<div class="log-mode-strip">'
+      + '<span class="log-mode-pill">🥋 瓦割り：<strong>' + (state.kawaraBest || 0) + '枚（' + esc(kawaraLogRank.label) + '）</strong></span>'
       + '<span class="log-mode-pill">🩺 臨床症例：<strong>クリア ' + summary.clinicCleared + '/' + summary.clinicTotal + '</strong></span>'
       + '<span class="log-mode-pill">🎓 総合試験：<strong>' + esc(examBestStr) + '</strong></span>'
       + '<span class="log-mode-pill">🩸 血液ラボ：<strong>最高 ' + (state.labBestScore || 0) + '/10</strong>' + (counts.lab ? ' (' + counts.lab + '回)' : '') + '</span>'
@@ -686,6 +770,7 @@
       + '</div>';
     body.scrollTop = 0;
     document.getElementById('customModal').classList.add('open');
+    clearCertPrintMount();
   }
 
   // Certificate & Reset Modals
@@ -698,6 +783,17 @@
       : '未受験';
     const today = new Date();
     const dateStr = today.getFullYear() + '年' + (today.getMonth() + 1) + '月' + today.getDate() + '日';
+
+    const kawaraBest = state.kawaraBest || 0;
+    const kawaraRank = (window.FujimiDojo && window.FujimiDojo.getKawaraRank)
+      ? window.FujimiDojo.getKawaraRank(kawaraBest, !!state.kawaraAllClear)
+      : { label: '未認定', tier: 'none', emoji: '🌱', color: '#6b5b4c', bg: '#f5efe6', border: '#d9c8b4' };
+    const kawaraBadgeHtml = (window.FujimiDojo && window.FujimiDojo.getKawaraRankBadgeHTML)
+      ? window.FujimiDojo.getKawaraRankBadgeHTML(kawaraRank, true)
+      : ('<strong>' + esc(kawaraRank.label) + '</strong>');
+    const kawaraTotal = (window.FujimiDojo && window.FujimiDojo.getKawaraPoolSize)
+      ? window.FujimiDojo.getKawaraPoolSize()
+      : 303;
 
     const certDeptsHtml = window.DEPARTMENTS.map(function (d) {
       const best = state.deptBest[d.id];
@@ -746,15 +842,19 @@
       + '</div>'
       + '</div>'
       + '<div class="cert-frame" id="certPrintArea">'
-      + '<div style="font-size:11.5px;font-weight:900;color:var(--oak-dark);letter-spacing:0.12em;">富士見高校附属病院 臨床・看護実習</div>'
-      + '<h3 style="margin:4px 0 8px;font-size:23px;font-weight:900;color:#462e18;letter-spacing:0.1em;">免 疫 実 習 修 了 証</h3>'
-      + '<div id="certClassPreview" class="cert-class-line">' + esc(state.internClass || '') + '</div>'
-      + '<div class="cert-name-line" id="certNamePreview">'
+      + '<span class="cert-corner tl" aria-hidden="true"></span><span class="cert-corner tr" aria-hidden="true"></span>'
+      + '<span class="cert-corner bl" aria-hidden="true"></span><span class="cert-corner br" aria-hidden="true"></span>'
+      + '<div class="cert-header-block">'
+      + '<div class="cert-hosp-label">富士見高校附属病院 臨床・看護実習</div>'
+      + '<h3 class="cert-main-title">免 疫 実 習 修 了 証</h3>'
+      + '<div id="certClassPreview" data-cert-field="class" class="cert-class-line">' + esc(state.internClass || '') + '</div>'
+      + '<div class="cert-name-line" id="certNamePreview" data-cert-field="name">'
       + esc(state.internName || '（おなまえを入力）') + ' 殿'
       + '</div>'
       + '<p class="cert-lead">'
-      + 'あなたは高校生物基礎「免疫」（プリント No.1〜No.6）の臨床実習に取り組み、生体防御・自然免疫・適応免疫・免疫記憶・免疫医療・血液型の知識を修得したことをここに証します。'
+      + 'あなたは高校生物基礎「免疫」（第1科〜第6科）の臨床実習に取り組み、<br class="cert-br-print">生体防御・自然免疫・適応免疫・免疫記憶・免疫医療・血液型の知識を修得したことをここに証します。'
       + '</p>'
+      + '</div>'
 
       + '<div class="cert-record-panel">'
       + '<div class="cert-subhead">📋 実習記録サマリー</div>'
@@ -776,43 +876,125 @@
       + '<span>🃏 道場：<strong>' + (counts.dojo || 0) + '回</strong></span>'
       + '<span>🎒 図鑑・装備：<strong>' + summary.collectedCards + '/' + summary.totalCards + '・' + summary.collectedGears + '/' + summary.totalGears + '</strong></span>'
       + '</div>'
+      + '<div class="cert-kawara-banner">'
+      + '<span>🥋 免疫カード道場・瓦割り認定称号：</span>'
+      + kawaraBadgeHtml
+      + '<span class="cert-kawara-sub">（最高連続 ' + kawaraBest + ' / ' + kawaraTotal + ' 枚）</span>'
+      + '</div>'
       + recentHtml
       + '</div>'
 
       + '<div class="cert-footer-sign">'
       + '<div class="avatar-medallion avatar-medallion-sm">' + window.FujimiAvatar.render(78, { moodOverride: 'sparkle' }) + '</div>'
       + window.FujimiArt.getFujijikaHTML('celebrate', 78)
-      + '<div style="text-align:left;">'
-      + '<div style="font-size:11.5px;font-weight:800;color:var(--ink-soft);">発行日：' + dateStr + '</div>'
-      + '<div style="font-size:14px;font-weight:900;color:#462e18;">富士見高校附属病院 指導医</div>'
-      + '<div style="font-size:17px;font-weight:900;color:var(--coral-dark);">ふじじか先生</div>'
+      + '<div class="cert-sign-text">'
+      + '<div class="cert-sign-date">発行日：' + dateStr + '</div>'
+      + '<div class="cert-sign-org">富士見高校附属病院 指導医</div>'
+      + '<div class="cert-sign-name">ふじじか先生</div>'
       + '</div>'
       + '<div class="cert-stamp"><span>ふじじか</span><span>先生印</span></div>'
       + '</div>'
       + '</div>'
-      + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">'
+      + '<div class="cert-print-tip">💡 A4縦・1枚に収まる専用レイアウトで出力されます（印刷画面で「背景のグラフィック」をONにすると枠やバッジの色も鮮やかに保存されます）。</div>'
+      + '<div class="cert-actions-row">'
       + '<button class="btn btn-cream btn-sm" onclick="event.stopPropagation();openPlayLog(\'all\')">📋 詳しい実習記録を見る</button>'
       + '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
-      + '<button class="btn btn-sky" onclick="window.print()">🖨 印刷 ／ PDF保存</button>'
+      + '<button class="btn btn-sky" onclick="printCertificate()">🖨 印刷 ／ PDF保存（A4・1枚）</button>'
       + '<button class="btn btn-cream" onclick="closeCustomModal()">とじる</button>'
       + '</div>'
       + '</div>';
     body.scrollTop = 0;
     document.getElementById('customModal').classList.add('open');
+    syncCertPrintMount();
+  }
+
+  function ensureCertPrintMount() {
+    let mount = document.getElementById('certPrintMount');
+    if (!mount) {
+      mount = document.createElement('div');
+      mount.id = 'certPrintMount';
+      mount.className = 'cert-print-mount';
+      mount.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(mount);
+    }
+    return mount;
+  }
+
+  function syncCertPrintMount() {
+    const src = document.getElementById('certPrintArea');
+    const modal = document.getElementById('customModal');
+    if (!src || !modal || !modal.classList.contains('open')) {
+      clearCertPrintMount();
+      return false;
+    }
+    const mount = ensureCertPrintMount();
+    const clone = src.cloneNode(true);
+    clone.id = 'certPrintSheet';
+    clone.className = 'cert-frame cert-print-sheet';
+    clone.querySelectorAll('[id]').forEach(function (el) { el.removeAttribute('id'); });
+    mount.innerHTML = '';
+    mount.appendChild(clone);
+    document.body.classList.add('printing-cert');
+    return true;
+  }
+
+  function clearCertPrintMount() {
+    const mount = document.getElementById('certPrintMount');
+    if (mount) mount.innerHTML = '';
+    document.body.classList.remove('printing-cert');
+  }
+
+  function printCertificate() {
+    if (!syncCertPrintMount()) return;
+    const mount = document.getElementById('certPrintMount');
+    const imgs = mount ? Array.prototype.slice.call(mount.querySelectorAll('img')) : [];
+    const pending = imgs.filter(function (img) { return !img.complete; });
+    const trigger = function () {
+      window.requestAnimationFrame(function () {
+        window.print();
+      });
+    };
+    if (pending.length === 0) {
+      trigger();
+      return;
+    }
+    let left = pending.length;
+    let fired = false;
+    const done = function () {
+      left -= 1;
+      if (!fired && left <= 0) {
+        fired = true;
+        trigger();
+      }
+    };
+    pending.forEach(function (img) {
+      img.addEventListener('load', done, { once: true });
+      img.addEventListener('error', done, { once: true });
+    });
+    setTimeout(function () {
+      if (!fired) {
+        fired = true;
+        trigger();
+      }
+    }, 600);
   }
 
   function updateInternName(val) {
     state.internName = val;
     saveState();
-    const el = document.getElementById('certNamePreview');
-    if (el) el.textContent = (val.trim() || '（おなまえを入力）') + ' 殿';
+    const txt = (val.trim() || '（おなまえを入力）') + ' 殿';
+    document.querySelectorAll('[data-cert-field="name"]').forEach(function (el) {
+      el.textContent = txt;
+    });
   }
 
   function updateInternClass(val) {
     state.internClass = val;
     saveState();
-    const el = document.getElementById('certClassPreview');
-    if (el) el.textContent = val.trim();
+    const txt = val.trim();
+    document.querySelectorAll('[data-cert-field="class"]').forEach(function (el) {
+      el.textContent = txt;
+    });
   }
 
   function openSaveManager(statusMsg, isErr) {
@@ -915,12 +1097,13 @@
 
   function doResetProgress() {
     Object.assign(state, {
-      deptBest: {}, deptStats: {}, wrongIds: [], totalAnswered: 0, totalCorrect: 0,
+      deptBest: {}, deptStats: {}, wrongIds: [], pinnedReviewIds: [], totalAnswered: 0, totalCorrect: 0,
       examBest: null, internName: '', internClass: '', coins: 200, cards: {}, partnerId: null,
       gears: window.FujimiAvatar.getDefaultGearsOwned(),
       equipped: window.FujimiAvatar.getDefaultEquipped(),
       avatarStyle: { ear: 'pink', face: 'smile' },
       erBestScore: 0, erBestCombo: 0, patrolBestScore: 0, labBestScore: 0,
+      kawaraBest: 0, kawaraAllClear: false,
       clinicBest: {}, history: [], studyDays: [], playCounts: {}
     });
     saveState();
@@ -931,6 +1114,7 @@
   function closeCustomModal() {
     const modal = document.getElementById('customModal');
     if (modal) modal.classList.remove('open');
+    clearCertPrintMount();
   }
 
   // ==================== Opening Movie Overlay ====================
@@ -1137,6 +1321,10 @@
     if (initialized) return;
     initialized = true;
     try {
+      if (window.FujimiPause && window.FujimiPause.isPaused && window.FujimiPause.isPaused()) {
+        window.FujimiPause.show();
+        return;
+      }
       const hbModal = document.getElementById('handbookModal');
       if (hbModal) {
         let hbDownBg = false;
@@ -1160,6 +1348,13 @@
       };
       document.addEventListener('pointerdown', unlock, { passive: true });
       document.addEventListener('keydown', unlock, { passive: true });
+      window.addEventListener('beforeprint', function () {
+        if (document.getElementById('certPrintArea')) {
+          syncCertPrintMount();
+        } else {
+          clearCertPrintMount();
+        }
+      });
     } catch (err) {
       const app = document.getElementById('app');
       if (app) app.innerHTML = '<div class="chart-card">初期化エラーが発生しました: ' + esc(err.message) + '</div>';
@@ -1170,6 +1365,12 @@
     state: state,
     saveState: saveState,
     addCoins: addCoins,
+    isInReview: isInReview,
+    isReviewPinned: isReviewPinned,
+    addAndPinReview: addAndPinReview,
+    unpinReview: unpinReview,
+    removeFromReview: removeFromReview,
+    applyReviewOutcome: applyReviewOutcome,
     recordDeptStat: recordDeptStat,
     logActivity: logActivity,
     getPartnerCard: getPartnerCard,
@@ -1191,6 +1392,7 @@
   window.renderHandbookTab = renderHandbookTab;
   window.openPlayLog = openPlayLog;
   window.openCertificate = openCertificate;
+  window.printCertificate = printCertificate;
   window.openSaveManager = openSaveManager;
   window.copySaveCode = copySaveCode;
   window.applySaveCode = applySaveCode;

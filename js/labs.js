@@ -1,6 +1,6 @@
 // ============================================================================
 // Interactive Clinical Labs Module
-// 1) Interactive Quiz Labs (ABO Dropper, Coagulation, Log Graph, Tuberculin, Antibody, Transfusion)
+// 1) Interactive Quiz Labs (ABO Dropper, Log Graph, Tuberculin, Antibody, Transfusion)
 // 2) Standalone Interactive Mode: "血液型判定＆緊急輸血ラボ実習 (5 Patients)"
 // ============================================================================
 (function () {
@@ -69,8 +69,9 @@
       + '<text x="122" y="38" text-anchor="middle" font-size="10" font-weight="900" fill="#fff">抗原</text>'
       + '</g>'
       // Labels
-      + '<text x="46" y="32" font-size="11" font-weight="900" fill="#2f6f40">エピトープ</text>'
-      + '<line x1="99" y1="30" x2="111" y2="33" stroke="#2f6f40" stroke-width="1.5"/>'
+      + '<circle cx="129" cy="44" r="3.2" fill="#eab308" stroke="#2f6f40" stroke-width="1.2"/>'
+      + '<text x="16" y="54" font-size="11" font-weight="900" fill="#2f6f40">エピトープ</text>'
+      + '<line x1="74" y1="50" x2="126" y2="45" stroke="#2f6f40" stroke-width="1.5"/>'
       + '<text x="20" y="88" font-size="12" font-weight="900" fill="#2e719c">L鎖（2本）</text>'
       + '<line x1="86" y1="84" x2="124" y2="78" stroke="#2e719c" stroke-width="1.5"/>'
       + '<text x="20" y="142" font-size="12" font-weight="900" fill="#a63d5c">H鎖（2本）</text>'
@@ -150,11 +151,11 @@
       const show1 = step >= 1;
       const show2 = step >= 2;
       const curve1 = show1
-        ? '<path d="M62 144 Q95 142 118 112 Q132 104 150 116 Q180 132 218 140" fill="none" stroke="#e67a2e" stroke-width="4" stroke-linecap="round"/>'
+        ? '<path d="M62 144 Q95 142 118 112 Q132 104 150 116 Q180 132 225 140" fill="none" stroke="#e67a2e" stroke-width="4" stroke-linecap="round"/>'
           + '<text x="128" y="95" text-anchor="middle" font-size="11" font-weight="900" fill="#b35310">一次応答（約2週間・量: 1〜3）</text>'
         : '';
       const curve2 = show2
-        ? '<path d="M218 140 Q235 138 248 92 L262 32 Q272 22 292 32 L348 54" fill="none" stroke="#e67a2e" stroke-width="4.2" stroke-linecap="round"/>'
+        ? '<path d="M225 140 Q240 136 250 92 L264 32 Q274 22 294 32 L348 54" fill="none" stroke="#e67a2e" stroke-width="4.2" stroke-linecap="round"/>'
           + '<text x="292" y="25" text-anchor="middle" font-size="11" font-weight="900" fill="#b35310">二次応答（数日・量: ~100!）</text>'
         : '';
       const curveB = (v.type === 'antibodyGraphDiff' && show2)
@@ -195,8 +196,10 @@
       const ratio = hrs / 48;
       const radius = v.positive ? Math.round(4 + ratio * 16) : 4;
       const opVal = v.positive ? (0.25 + ratio * 0.65).toFixed(2) : '0.6';
-      const statusText = hrs < 24
-        ? '経過観察中（' + hrs + '時間後）… 48時間後まで進めよう！'
+      const statusText = hrs < 48
+        ? (hrs >= 24 && v.positive
+          ? '経過観察中（' + hrs + '時間後）… 反応が出始めている。48時間後に判定しよう！'
+          : '経過観察中（' + hrs + '時間後）… 48時間後まで進めよう！')
         : (v.positive ? '48時間後：赤く大きく腫れた！（陽性反応）' : '48時間後：腫れなし（陰性反応）');
 
       return '<div class="visual-box lab-interactive" id="labBox_' + esc(id) + '">'
@@ -226,8 +229,8 @@
       return '<div class="visual-box lab-interactive" id="labBox_' + esc(id) + '">'
         + '<div class="visual-caption">🔬 抗体構造インスペクター：パーツを押して構造をチェックしよう！</div>'
         + '<div class="lab-controls">'
-        + '<button type="button" class="btn btn-sm ' + (st.part === 'fab' ? 'btn-coral' : 'btn-cream') + '" onclick="FujimiLabs.setAbPart(\'' + esc(id) + '\', \'fab\')">可変部(Fab)</button>'
-        + '<button type="button" class="btn btn-sm ' + (st.part === 'fc' ? 'btn-coral' : 'btn-cream') + '" onclick="FujimiLabs.setAbPart(\'' + esc(id) + '\', \'fc\')">定常部(Fc)</button>'
+        + '<button type="button" class="btn btn-sm ' + (st.part === 'fab' ? 'btn-coral' : 'btn-cream') + '" onclick="FujimiLabs.setAbPart(\'' + esc(id) + '\', \'fab\')">可変部(Fab先端)</button>'
+        + '<button type="button" class="btn btn-sm ' + (st.part === 'fc' ? 'btn-coral' : 'btn-cream') + '" onclick="FujimiLabs.setAbPart(\'' + esc(id) + '\', \'fc\')">定常部(Fc領域等)</button>'
         + '<button type="button" class="btn btn-sm ' + (st.part === 'hchain' ? 'btn-coral' : 'btn-cream') + '" onclick="FujimiLabs.setAbPart(\'' + esc(id) + '\', \'hchain\')">H鎖(2本)</button>'
         + '<button type="button" class="btn btn-sm ' + (st.part === 'lchain' ? 'btn-coral' : 'btn-cream') + '" onclick="FujimiLabs.setAbPart(\'' + esc(id) + '\', \'lchain\')">L鎖(2本)</button>'
         + '<button type="button" class="btn btn-sm ' + (st.part === 'ss' ? 'btn-coral' : 'btn-cream') + '" onclick="FujimiLabs.setAbPart(\'' + esc(id) + '\', \'ss\')">S-S結合</button>'
@@ -272,13 +275,6 @@
     const st = getLabState(labId, { dropA: false, dropB: false });
     if (which === 'A') st.dropA = true;
     if (which === 'B') st.dropB = true;
-    if (window.playTone) window.playTone('drop');
-    refreshQuizLab();
-  }
-
-  function dropCoag(labId) {
-    const st = getLabState(labId, { dropped: false });
-    st.dropped = true;
     if (window.playTone) window.playTone('drop');
     refreshQuizLab();
   }
@@ -416,13 +412,13 @@
       if (window.playTone) window.playTone('crit');
       labSim.stepResult = {
         ok: true,
-        msg: '⭕ 完璧なクロスマッチ！' + c.bloodType + '型の血しょう（凝集素：' + c.spec.antibodies + '）と反応しない【' + c.spec.safeDonors.join('型・') + '型】の赤血球を安全に輸血できました！'
+        msg: '⭕ 完璧なクロスマッチ！' + c.bloodType + '型の血しょう（凝集素：' + c.spec.antibodies + '）と反応しない【' + c.spec.safeDonors.join('型・') + '型】の赤血球を安全に輸血できました！（※実際の医療では原則として同型・同Rh型を輸血し、異型適合輸血は緊急時に限られます）'
       };
     } else {
       if (window.playTone) window.playTone('ng');
       labSim.stepResult = {
         ok: false,
-        msg: '❌ 凝集注意！' + c.bloodType + '型の血しょうには凝集素「' + c.spec.antibodies + '」があるため、安全に赤血球を輸血できるのは【' + c.spec.safeDonors.join('型・') + '型】です！'
+        msg: '❌ 凝集注意！' + c.bloodType + '型の血しょうには凝集素「' + c.spec.antibodies + '」があるため、安全に赤血球を輸血できるのは【' + c.spec.safeDonors.join('型・') + '型】です！（※実際の医療では原則として同型・同Rh型を輸血し、異型適合輸血は緊急時に限られます）'
       };
     }
     renderStandaloneLab();
@@ -604,7 +600,6 @@
     renderAntibodyStructSVG: renderAntibodyStructSVG,
     resetLabState: resetLabState,
     dropAbo: dropAbo,
-    dropCoag: dropCoag,
     setGraphStep: setGraphStep,
     setTubHours: setTubHours,
     setAbPart: setAbPart,

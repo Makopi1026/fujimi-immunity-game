@@ -500,6 +500,8 @@
       resultBlock = '<div class="explain-box ' + (aq.correct ? 'ok' : 'ng') + '">'
         + '<div class="explain-head">' + esc(resultTitle) + '</div>'
         + '<div class="explain-body">' + esc(q.explain) + '</div>'
+        + (window.FujimiReasons ? window.FujimiReasons.renderChoiceBreakdownHTML(q, aq.choices, aq.picked, letters) : '')
+        + (window.FujimiReasons ? window.FujimiReasons.renderReviewBarHTML(q.id, { wasInReview: aq.wasInReview, isCorrect: aq.correct, onChange: 'FujimiPatrol.refreshQuiz()' }) : '')
         + '<div style="display:flex;justify-content:flex-end;margin-top:12px;">'
         + '<button class="btn btn-coral btn-lg" onclick="FujimiPatrol.resumeAfterQuiz()">▶ 戦闘を再開する！</button>'
         + '</div></div>';
@@ -536,11 +538,14 @@
     patrol.quizAnswered += 1;
     state.totalAnswered += 1;
     window.FujimiApp.recordDeptStat(aq.q.dept, chosen.isCorrect);
+    const revRes = window.FujimiApp.applyReviewOutcome
+      ? window.FujimiApp.applyReviewOutcome(aq.q.id, chosen.isCorrect, true)
+      : { wasInReview: false };
+    aq.wasInReview = revRes.wasInReview;
 
     if (chosen.isCorrect) {
       patrol.quizCorrect += 1;
       state.totalCorrect += 1;
-      state.wrongIds = state.wrongIds.filter(function (id) { return id !== aq.q.id; });
       state.coins = (state.coins || 0) + 25;
 
       if (patrol.weaponLv < PATROL_WEAPONS.length) {
@@ -565,7 +570,6 @@
       });
       if (window.playTone) window.playTone('crit');
     } else {
-      if (state.wrongIds.indexOf(aq.q.id) === -1) state.wrongIds.push(aq.q.id);
       if (window.playTone) window.playTone('ng');
     }
 
@@ -1917,6 +1921,7 @@
     setMove: setMove,
     triggerBurst: triggerBurst,
     answerQuiz: answerQuiz,
-    resumeAfterQuiz: resumeAfterQuiz
+    resumeAfterQuiz: resumeAfterQuiz,
+    refreshQuiz: renderPatrolQuizOverlay
   };
 })();

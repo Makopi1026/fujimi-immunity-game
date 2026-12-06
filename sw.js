@@ -4,15 +4,17 @@
 // - Network-first for HTML/CSS/JS so teacher updates propagate immediately
 // - Safe with Safari MP3 Range (206) requests (never passes 206 to cache.put)
 // ============================================================================
-const CACHE_NAME = 'fujimi-hospital-v2-20261130';
+const CACHE_NAME = 'fujimi-hospital-v9-20261206';
 
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/styles.css',
+  './js/pause.js',
   './js/data-core.js',
   './js/data-cards.js',
+  './js/choice-reasons.js',
   './js/card-art.js',
   './js/avatar.js',
   './js/audio.js',
@@ -29,6 +31,8 @@ const CORE_ASSETS = [
   './assets/images/fujijika_normal.jpg',
   './assets/images/fujijika_happy.jpg',
   './assets/images/fujijika_worried.jpg',
+  './assets/images/fujijika_exam_cheer.jpg',
+  './assets/images/intern_immunity_study.jpg',
   './assets/images/boss_1_bacteria.jpg',
   './assets/images/boss_2_inflame.jpg',
   './assets/images/boss_3_virus.jpg',

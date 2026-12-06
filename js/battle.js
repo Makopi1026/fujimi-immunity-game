@@ -81,6 +81,26 @@
     });
   }
 
+  function getExcelOxQuestions() {
+    if (!Array.isArray(window.EXCEL_CARDS)) return [];
+    return window.EXCEL_CARDS.filter(function (c) {
+      return c.format === '○×';
+    }).map(function (c) {
+      const isO = String(c.a || '').indexOf('○') !== -1 || String(c.a || '').indexOf('◯') !== -1;
+      return {
+        id: c.id,
+        dept: c.dept,
+        type: 'choice',
+        isOx: true,
+        tag: (c.examLevel ? '入試 ' : '') + c.printLabel + '（○×）',
+        q: c.q,
+        choices: ['⭕ 正しい（○）', '❌ まちがい（×）'],
+        answer: isO ? 0 : 1,
+        explain: c.explain || ('正解は【' + c.a + '】です。')
+      };
+    });
+  }
+
   function clearSessionTimers() {
     if (session && session.timerId) {
       clearInterval(session.timerId);
@@ -127,6 +147,7 @@
     const state = window.FujimiApp.state;
     const excelMap = {};
     getExcelChoiceQuestions().forEach(function (q) { excelMap[q.id] = q; });
+    getExcelOxQuestions().forEach(function (q) { excelMap[q.id] = q; });
     const list = [];
     state.wrongIds.forEach(function (id) {
       const found = window.QUESTIONS.find(function (q) { return q.id === id; }) || excelMap[id];
@@ -140,7 +161,7 @@
       bossKey: 'review',
       bgmScene: 'battle',
       title: '🩹 要再診カルテ（弱点克服）',
-      subtitle: '正解するとカルテから完治します！',
+      subtitle: '正解で完治（🔒固定した問題は正解してもそのまま残ります）',
       questions: shuffle(list),
       skills: { fifty: 2, hint: 2, heal: 1 }
     });
@@ -297,9 +318,11 @@
         eliminated: []
       };
     } else {
-      const shuffledChoices = shuffle(q.choices.map(function (text, origIdx) {
-        return { text: text, isCorrect: origIdx === q.answer };
-      }));
+      const shuffledChoices = q.isOx
+        ? q.choices.map(function (text, origIdx) { return { text: text, isCorrect: origIdx === q.answer }; })
+        : shuffle(q.choices.map(function (text, origIdx) {
+            return { text: text, isCorrect: origIdx === q.answer };
+          }));
       session.current = {
         q: q,
         labId: labId,
@@ -338,6 +361,11 @@
     rq.answered = true;
     rq.picked = choiceIdx;
     rq.correct = chosen.isCorrect;
+    if (window.FujimiApp && window.FujimiApp.applyReviewOutcome) {
+      const revRes = window.FujimiApp.applyReviewOutcome(rq.q.id, chosen.isCorrect, true);
+      rq.wasInReview = revRes.wasInReview;
+      window.FujimiApp.saveState();
+    }
 
     if (chosen.isCorrect) {
       session.hearts = 2;
@@ -409,6 +437,8 @@
           ? '<div class="explain-box ' + (rq.correct ? 'ok' : 'ng') + '">'
             + '<div class="explain-head">' + (rq.correct ? '⚡ 蘇生成功！バイタル ❤️×2 回復！' : '💔 救命失敗… 治療を一時中断します') + '</div>'
             + '<div class="explain-body">' + esc(rq.q.explain) + '</div>'
+            + (window.FujimiReasons ? window.FujimiReasons.renderChoiceBreakdownHTML(rq.q, rq.choices, rq.picked, letters) : '')
+            + (window.FujimiReasons ? window.FujimiReasons.renderReviewBarHTML(rq.q.id, { wasInReview: rq.wasInReview, isCorrect: rq.correct, onChange: 'FujimiBattle.rerender()' }) : '')
             + '<div style="display:flex;justify-content:flex-end;margin-top:12px;">'
             + '<button class="btn ' + (rq.correct ? 'btn-mint' : 'btn-coral') + ' btn-lg" onclick="FujimiBattle.finishReviveStep()">'
             + (rq.correct ? 'バトルへ復帰する！ →' : '結果を確認する →') + '</button>'
@@ -586,7 +616,7 @@
           : '')
         + '</div>';
     } else {
-      const letters = ['A', 'B', 'C', 'D'];
+      const letters = cur.choices.length === 2 ? ['○', '×'] : ['A', 'B', 'C', 'D'];
       const choiceButtons = cur.choices.map(function (c, i) {
         let cls = 'choice-btn';
         let mark = '';
@@ -624,9 +654,18 @@
         ? '🚨 緊急蘇生チャレンジへ！ →'
         : (isDead ? '治療結果を見る →' : (isLast ? '実習結果を見る →' : '次の問題へ →'));
 
+      const breakdownHtml = (!isER && q.type === 'choice' && window.FujimiReasons)
+        ? window.FujimiReasons.renderChoiceBreakdownHTML(q, cur.choices, cur.pickedIdx, cur.choices.length === 2 ? ['○', '×'] : ['A', 'B', 'C', 'D'])
+        : '';
+      const reviewBarHtml = (!isER && window.FujimiReasons)
+        ? window.FujimiReasons.renderReviewBarHTML(q.id, { wasInReview: cur.wasInReview, isCorrect: cur.correct, onChange: 'FujimiBattle.rerender()' })
+        : '';
+
       explainHtml = '<div class="explain-box ' + (cur.correct ? 'ok' : 'ng') + '">'
         + '<div class="explain-head">' + (cur.correct ? '⭕ 正解！お見事！' : '❌ おしい！ここを押さえよう') + '</div>'
         + '<div class="explain-body">' + esc(q.explain) + correctOrderHtml + '</div>'
+        + breakdownHtml
+        + reviewBarHtml
         + '<div style="display:flex;justify-content:flex-end;margin-top:12px;">'
         + '<button class="btn btn-coral btn-lg" onclick="FujimiBattle.nextQuestion()">' + nextLabel + '</button>'
         + '</div></div>';
@@ -692,13 +731,16 @@
     session.answeredCount += 1;
     state.totalAnswered += 1;
     window.FujimiApp.recordDeptStat(q.dept, isCorrect);
+    const revRes = window.FujimiApp.applyReviewOutcome
+      ? window.FujimiApp.applyReviewOutcome(q.id, isCorrect, true)
+      : { wasInReview: false };
+    if (session.current) session.current.wasInReview = revRes.wasInReview;
 
     if (isCorrect) {
       session.score += 1;
       session.combo += 1;
       if (session.combo > session.maxCombo) session.maxCombo = session.combo;
       state.totalCorrect += 1;
-      state.wrongIds = state.wrongIds.filter(function (id) { return id !== q.id; });
 
       const isFever = session.combo >= feverMin;
       let dmg = 100 + Math.min(session.combo - 1, 5) * 20;
@@ -731,7 +773,6 @@
       if (window.playTone) window.playTone(isFever ? 'crit' : 'ok');
     } else {
       session.combo = 0;
-      if (state.wrongIds.indexOf(q.id) === -1) state.wrongIds.push(q.id);
       if (session.mode === 'er') {
         session.timeLeft = Math.max(0, +(session.timeLeft - 5).toFixed(1));
         session.lastEffect = { kind: 'ally', text: '💥 -5秒!' };
@@ -809,7 +850,7 @@
   function useSkill5050() {
     if (!session || !session.current || session.current.answered) return;
     const cur = session.current;
-    if (cur.q.type !== 'choice' || session.skills.fifty <= 0 || cur.eliminated.length > 0) return;
+    if (cur.q.type !== 'choice' || !cur.choices || cur.choices.length < 4 || session.skills.fifty <= 0 || cur.eliminated.length > 0) return;
     const wrongIndices = [];
     for (let i = 0; i < cur.choices.length; i++) {
       if (!cur.choices[i].isCorrect) wrongIndices.push(i);
