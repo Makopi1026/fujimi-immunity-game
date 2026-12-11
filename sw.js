@@ -4,7 +4,7 @@
 // - Network-first for HTML/CSS/JS so teacher updates propagate immediately
 // - Safe with Safari MP3 Range (206) requests (never passes 206 to cache.put)
 // ============================================================================
-const CACHE_NAME = 'fujimi-hospital-v9-20261206';
+const CACHE_NAME = 'fujimi-hospital-v10-20261206';
 
 const CORE_ASSETS = [
   './',
