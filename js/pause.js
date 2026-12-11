@@ -9,7 +9,7 @@
 (function () {
   'use strict';
 
-  const PAUSE_ENABLED = true;
+  const PAUSE_ENABLED = false; 
 
   const PAUSE_CONFIG = {
     pillText: '❄️ 富士見高校附属病院 臨床・看護実習 — 一時休止のご案内',
